@@ -22,43 +22,49 @@ func NewProduce(payloadtype string, payload string) *Produce {
 }
 
 func (p *Produce) GeneratePayload(chanval chan *Produce, ctx context.Context) {
-	for i := 0; i < 100; i++ {
-		//job creation
-		newJob := &Produce{
-			Id:          i,
-			PayloadType: p.PayloadType,
-			Payload:     p.Payload + strconv.Itoa(i),
-			Status:      "Not started",
-		}
-
-		ok := TryJobWhenQueueFull(chanval, newJob, ctx)
-		if !ok {
-			fmt.Println("Job id ", i, "is rejected and it wil not be processed again")
-			newJob.Status = "Failed"
+	rate := 100
+	tickerval := time.NewTicker(time.Second / time.Duration(rate))
+	defer tickerval.Stop()
+	for i := 0; i < 100000; i++ {
+		select {
+		case <-ctx.Done():
+			fmt.Println("Closed Producer process")
 			return
+		case <-tickerval.C: //adaptive rate limiting also called controlled backpressure since sudden bakpresurre is rejecting 80% of jobs
+			//job creation
+			newJob := &Produce{
+				Id:          i,
+				PayloadType: p.PayloadType,
+				Payload:     p.Payload + strconv.Itoa(i),
+				Status:      "Pending",
+			}
+
+			ok := TryEnqueue(chanval, newJob, ctx)
+			fmt.Println("******", len(chanval))
+
+			if !ok {
+				rate = rate / 2
+				//newJob.Status = "Failed"//this is enqueu failure when queue is full then we are marking job as failed which is wrong it should be from worker side hence commenting it
+				//counterFailed = counterFailed + 1
+			} else {
+				rate = rate + 5
+			}
+			if rate < 1 {
+				rate = 1
+			}
+			tickerval.Reset(time.Second / time.Duration(rate))
 		}
 
 	}
 }
 
-func TryJobWhenQueueFull(p chan *Produce, newJob *Produce, ctx context.Context) bool {
-	tickerval := time.NewTicker(100 * time.Millisecond)
-	timeout := time.After(1 * time.Second)
-	retries := 0
-	defer tickerval.Stop()
-	for {
-		select {
-		case p <- newJob:
-			return true
-		case <-tickerval.C:
-			retries = retries + 1
-			fmt.Println("No of time retry happen=>", retries)
-		case <-timeout:
-			return false
-		case <-ctx.Done():
-			fmt.Println("Closing Producer Process")
-			return false
-		}
+func TryEnqueue(p chan *Produce, newJob *Produce, ctx context.Context) bool {
 
+	select {
+	case p <- newJob:
+		return true
+	default:
+		return false
 	}
+
 }

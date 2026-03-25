@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+var counterFailed int64
+var counterProcessed int64
+var counteractiveWorker int64
+
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -24,7 +28,10 @@ func main() {
 		fmt.Println("Cancel process called...")
 		cancel()
 	}()
-	chanval := make(chan *Produce, 6)
+	chanval := make(chan *Produce, 2000)
+	go runServer(chanval)
+
+	fmt.Println("Inital no of entry in queue", len(chanval))
 	for i := 0; i < 5; i++ {
 		//worker creation
 		go ChannelWorker(i, chanval, &wg, ctx)
@@ -34,34 +41,6 @@ func main() {
 	close(chanval)
 
 	wg.Wait()
-
 	time.Sleep(1 * time.Second)
 
 }
-
-/*
-func main() {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go contextCheck(ctx)
-
-	//handling Ctlr+c
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt)
-	<-sig
-	fmt.Println("Cancel signal called")
-	cancel()
-	time.Sleep(1 * time.Second)
-}
-func contextCheck(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
-			fmt.Println("gracefully shutdown")
-		default:
-			fmt.Println("working.....")
-			time.Sleep(1 * time.Second)
-		}
-	}
-
-}*/
