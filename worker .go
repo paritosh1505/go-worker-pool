@@ -12,24 +12,33 @@ import (
 func ChannelWorker(i int, chanval chan *Produce, wg *sync.WaitGroup, ctx context.Context) {
 	defer wg.Done()
 	for entry := range chanval {
-		entry.Status = "Processing...."
-		select {
-		case <-ctx.Done():
-			fmt.Println("Closing worker Process")
-			return
-		default:
-			atomic.AddInt64(&counteractiveWorker, 1)
-			err := processCheck()
-			if err != nil {
-				atomic.AddInt64(&counterFailed, 1)
-			} else {
-				atomic.AddInt64(&counterProcessed, 1)
-			}
-			//atomic.AddInt64(&counteractiveWorker, -1)
-			//fmt.Println("Channel value entry is ", i, entry.Payload)
-			//		entry.Status = "Done"
+		func(worker *Produce) {
+			defer func() {
+				if r := recover(); r != nil {
+					atomic.AddInt64(&counterFailed, 1)
+					worker.Status = "Failed"
+				}
+			}()
+			worker.Status = "Processing...."
+			select {
+			case <-ctx.Done():
+				fmt.Println("Closing worker Process")
+				return
+			default:
+				atomic.AddInt64(&counteractiveWorker, 1)
+				err := processCheck()
+				if err != nil {
+					atomic.AddInt64(&counterFailed, 1)
+				} else {
+					atomic.AddInt64(&counterProcessed, 1)
+					entry.Status = "Done"
+				}
+				//atomic.AddInt64(&counteractiveWorker, -1)
+				//fmt.Println("Channel value entry is ", i, entry.Payload)
+				//		entry.Status = "Done"
 
-		}
+			}
+		}(entry)
 
 	}
 

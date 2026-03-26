@@ -28,7 +28,7 @@ func main() {
 		fmt.Println("Cancel process called...")
 		cancel()
 	}()
-	chanval := make(chan *Produce, 2000)
+	chanval := make(chan *Produce, 6)
 	go runServer(chanval)
 
 	fmt.Println("Inital no of entry in queue", len(chanval))

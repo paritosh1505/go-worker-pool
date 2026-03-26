@@ -40,18 +40,19 @@ func (p *Produce) GeneratePayload(chanval chan *Produce, ctx context.Context) {
 			}
 
 			ok := TryEnqueue(chanval, newJob, ctx)
-			fmt.Println("******", len(chanval))
 
 			if !ok {
-				rate = rate / 2
-				//newJob.Status = "Failed"//this is enqueu failure when queue is full then we are marking job as failed which is wrong it should be from worker side hence commenting it
-				//counterFailed = counterFailed + 1
+				rate = int(float64(rate) * 0.7) // gradual decrease
 			} else {
-				rate = rate + 5
+				rate += 1 // slow increase
 			}
 			if rate < 1 {
 				rate = 1
 			}
+			if rate > 1000 {
+				rate = 1000
+			}
+
 			tickerval.Reset(time.Second / time.Duration(rate))
 		}
 
